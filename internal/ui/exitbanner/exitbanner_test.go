@@ -29,7 +29,7 @@ func TestRenderPrintsOnlyLogo(t *testing.T) {
 			got := Render(&testStyles, banner, nil, 100)
 			require.NotEmpty(t, got)
 			plain := ansi.Strip(got)
-			require.Contains(t, plain, "Evo")
+			require.Contains(t, plain, "Charm")
 			require.NotContains(t, plain, "Session")
 			require.NotContains(t, plain, "Continue")
 			require.NotContains(t, plain, "Thanks for using Crush!")
