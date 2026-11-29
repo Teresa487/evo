@@ -1608,6 +1608,24 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.handlePasteMsg(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case tea.ClipboardMsg:
+		// ctrl+v 的 OSC 52 读取回复。和 Insert 的 bracketed paste 一样
+		// 走 handlePasteMsg，只是内容来自终端回报的系统剪贴板。
+		if msg.Content == "" {
+			break
+		}
+		paste := tea.PasteMsg{Content: msg.Content}
+		if m.activeInline != nil && m.focus == uiFocusEditor {
+			if p, ok := m.activeInline.(dialog.PasteableEditor); ok {
+				if cmd := p.HandlePaste(paste); cmd != nil {
+					cmds = append(cmds, cmd)
+				}
+				break
+			}
+		}
+		if cmd := m.handlePasteMsg(paste); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case openEditorMsg:
 		prevHeight := m.textarea.Height()
 		m.textarea.SetValue(msg.Text)
@@ -6564,8 +6582,10 @@ func (m *UI) handleFilePathPaste(path string) tea.Cmd {
 	}
 }
 
-// pasteFromClipboard 把 ctrl+v 变成一次粘贴：剪贴板里有图片就建图片
-// 附件，否则按文本粘贴，文本走和 bracketed paste 完全相同的逻辑。
+// pasteFromClipboard 处理 ctrl+v：系统剪贴板里有图片就贴图片（保留原能力），
+// 否则发 OSC 52 读取请求读文本。终端回复 tea.ClipboardMsg 后会走和 Insert
+// （bracketed paste）完全相同的 tea.PasteMsg 粘贴路径，所以无图形环境
+// （SSH、FreeBSD 等）也能用 ctrl+v 贴文本。
 func (m *UI) pasteFromClipboard() tea.Msg {
 	if m.currentModelSupportsImages() {
 		if imageData, err := clipboard.Read(clipboard.FormatImage); err == nil {
@@ -6584,26 +6604,7 @@ func (m *UI) pasteFromClipboard() tea.Msg {
 			}
 		}
 	}
-	return m.pasteTextFromClipboard()
-}
-
-// pasteTextFromClipboard 读系统剪贴板里的文本并包成 tea.PasteMsg，让
-// ctrl+v 走和 bracketed paste 完全相同的粘贴逻辑。
-func (m *UI) pasteTextFromClipboard() tea.Msg {
-	textData, err := clipboard.Read(clipboard.FormatText)
-	if errors.Is(err, clipboard.ErrUnsupported) {
-		return util.InfoMsg{
-			Type: util.InfoTypeError,
-			Msg:  "This platform has no clipboard access; paste with your terminal instead",
-		}
-	}
-	if err != nil || len(textData) == 0 {
-		return util.InfoMsg{
-			Type: util.InfoTypeError,
-			Msg:  "Clipboard is empty or does not contain text",
-		}
-	}
-	return tea.PasteMsg{Content: string(textData)}
+	return tea.ReadClipboard()
 }
 
 var pasteRE = regexp.MustCompile(`paste_(\d+).txt`)

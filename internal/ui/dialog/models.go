@@ -111,7 +111,9 @@ func NewModels(com *common.Common, isOnboarding bool) (*Models, error) {
 	m := &Models{}
 	m.com = com
 	m.isOnboarding = isOnboarding
-	m.noConfiguredProviders = isOnboarding && !com.Config().IsConfigured()
+	// 没配置任何 provider 时，onboarding 和 /model 都提示用户写配置；
+	// 此时不展示内置的登录 provider 模型。
+	m.noConfiguredProviders = !com.Config().IsConfigured()
 
 	help := help.New()
 	help.Styles = t.DialogHelpStyles()
