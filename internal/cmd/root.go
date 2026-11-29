@@ -226,9 +226,7 @@ var heartbit = lipgloss.NewStyle().Foreground(tone.Dolly).SetString(`
            ▀▀▀▀▀▀
 `)
 
-// printSessionResume prints the exit banner after the TUI exits, including the
-// 会话 标题 和 hint 到 resume it 用 `evo -s <id>`. banner
-// style decides how much 的 那 是 shown; see 配置.ExitBanner.
+// printSessionResume 在 TUI 退出后打印只含 logo 的退出 banner。
 func printSessionResume(model *ui.UI, theme *styles.Styles, banner config.ExitBanner) {
 	tw, _, _ := term.GetSize(os.Stdout.Fd())
 	body := exitbanner.Render(theme, banner, model.CurrentSession(), tw)
