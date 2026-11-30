@@ -1700,15 +1700,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		cmds = append(cmds, m.status.Show(msg))
 	case app.UpdateAvailableMsg:
-		text := fmt.Sprintf("Evo update available: v%s → v%s.", msg.CurrentVersion, msg.LatestVersion)
-		if msg.IsDevelopment {
-			text = fmt.Sprintf("This is a development version of Crush. The latest version is v%s.", msg.LatestVersion)
-		}
-		cmds = append(cmds, m.status.Show(util.InfoMsg{
-			Type: util.InfoTypeUpdate,
-			Msg:  text,
-			TTL:  10 * time.Second,
-		}))
+		// 更新提示已关闭，忽略该事件。
 	case workspace.ConnectionEvent:
 		cmds = append(cmds, m.handleConnectionEvent(msg)...)
 	case workspace.HostThemeEvent:
@@ -6582,10 +6574,12 @@ func (m *UI) handleFilePathPaste(path string) tea.Cmd {
 	}
 }
 
-// pasteFromClipboard 处理 ctrl+v：系统剪贴板里有图片就贴图片（保留原能力），
-// 否则发 OSC 52 读取请求读文本。终端回复 tea.ClipboardMsg 后会走和 Insert
-// （bracketed paste）完全相同的 tea.PasteMsg 粘贴路径，所以无图形环境
-// （SSH、FreeBSD 等）也能用 ctrl+v 贴文本。
+// pasteFromClipboard 处理 ctrl+v。
+//
+// 优先用系统剪贴板直读：有图片就贴图片附件，有文本就直接粘贴。系统
+// 剪贴板不可用（无图形环境、SSH 等）时退回 OSC 52 读取请求，由终端
+// 回传内容；两者都拿不到时不报错，用户仍可用终端的 Insert/Shift+Insert
+// 粘贴（走 bracketed paste，即 tea.PasteMsg）。
 func (m *UI) pasteFromClipboard() tea.Msg {
 	if m.currentModelSupportsImages() {
 		if imageData, err := clipboard.Read(clipboard.FormatImage); err == nil {
@@ -6603,6 +6597,9 @@ func (m *UI) pasteFromClipboard() tea.Msg {
 				Content:  imageData,
 			}
 		}
+	}
+	if text, err := clipboard.Read(clipboard.FormatText); err == nil && len(text) > 0 {
+		return tea.PasteMsg{Content: string(text)}
 	}
 	return tea.ReadClipboard()
 }

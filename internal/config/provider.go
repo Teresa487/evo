@@ -161,16 +161,30 @@ var signInProviderIDs = []string{
 	string(catwalk.InferenceProviderCopilot),
 }
 
-// signInProviders returns the embedded catalog for the sign-in providers.
-// Keeping just these four means /model lists what the user configured plus
-// what they can actually log in to, and a login can still resolve an
-// endpoint and model list for a provider that has no config entry yet.
-func signInProviders() []catwalk.Provider {
+// signInProviders 返回内置登录型 provider 中当前真正可用的一部分。
+//
+// 规则：
+//   - 用户配置里已手写同名 provider：交给 models 对话框用用户配置渲染，
+//     这里不再重复返回，避免把内置目录（例如 Hyper 的 Prism 系列）叠加上去。
+//   - 用户没写同名 provider：只有该 provider 已登录（存在 OAuth/订阅 token）
+//     时才返回，否则它既没端点也没凭据，列出来只会造成困扰。
+//   - Hyper 额外要求缓存里已有真实的 provider 数据，未登录时不会出现。
+func signInProviders(cfg *Config) []catwalk.Provider {
 	embeddedProviders := embedded.GetAll()
 	providers := make([]catwalk.Provider, 0, len(signInProviderIDs))
 	for _, id := range signInProviderIDs {
+		if cfg != nil {
+			if _, configured := cfg.Providers.Get(id); configured {
+				continue
+			}
+		}
 		if id == hyper.Name {
-			providers = append(providers, hyper.Embedded())
+			if p, ok := hyperProviderIfAvailable(); ok {
+				providers = append(providers, p)
+			}
+			continue
+		}
+		if cfg != nil && !providerHasLogin(cfg, id) {
 			continue
 		}
 		for _, p := range embeddedProviders {
@@ -183,18 +197,38 @@ func signInProviders() []catwalk.Provider {
 	return providers
 }
 
+// providerHasLogin 报告给定登录型 provider 是否已有 OAuth/订阅凭据。
+func providerHasLogin(cfg *Config, providerID string) bool {
+	p, ok := cfg.Providers.Get(providerID)
+	if !ok {
+		return false
+	}
+	return p.OAuthToken != nil || p.APIKey != "" || len(p.ChatGPTModels) > 0 || len(p.GrokModels) > 0
+}
+
+// hyperProviderIfAvailable 只在 Hyper 已登录并拿到真实目录后才返回它。
+func hyperProviderIfAvailable() (catwalk.Provider, bool) {
+	for _, p := range providerList {
+		if string(p.ID) == hyper.Name && len(p.Models) > 0 {
+			return p, true
+		}
+	}
+	return catwalk.Provider{}, false
+}
+
 // LoadProviders 返回可用的 provider 列表。
 //
-// 本仓库不再下载或内置完整 provider 目录，provider 一律来自用户配置文件里
-// 的手写定义；唯一的例外是支持登录的 openai、xai、copilot 和 hyper，它们的
-// 端点与模型列表无法手写，只能继续内置，否则登录后无法还原 provider。
-//
-// 这样 /model 里只会出现用户自己配置的 provider，以及可以登录的这几个。
+// provider 一律以用户配置文件里的手写定义为准，只有内支持的登录型
+// provider（openai、xai、copilot、hyper）在用户未手写同名条目时才作为
+// 兜底出现，因为它们的端点与模型列表无法手写。这样 /model 不会混入
+// 用户没配置、也没登录的内置目录。
 func LoadProviders(ctx context.Context, cfg *Config, refreshHyper HyperTokenRefresher) ([]catwalk.Provider, error) {
 	_ = ctx
-	_ = cfg
 	_ = refreshHyper
-	return signInProviders(), nil
+	if cfg == nil {
+		return nil, nil
+	}
+	return signInProviders(cfg), nil
 }
 
 // UpdateProviderInList replaces 提供方 在 memoized 提供方 list

@@ -50,8 +50,6 @@ import (
 	"github.com/charmbracelet/crush/internal/sshaskpass"
 	"github.com/charmbracelet/crush/internal/ui/anim"
 	"github.com/charmbracelet/crush/internal/ui/styles"
-	"github.com/charmbracelet/crush/internal/update"
-	"github.com/charmbracelet/crush/internal/version"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 )
@@ -216,8 +214,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		slog.Warn("Clipboard initialization failed", "error", err)
 	}
 
-	// Check 为 updates 在 background.
-	go app.checkForUpdates(ctx)
+	// 更新检查已关闭：本仓库不对外发布，不再提示新版本。
 
 	// Arm initialization synchronously before launching it 所以 WaitForInit
 	// blocks 为 在-flight init instead 的 racing goroutine 和
@@ -1084,18 +1081,3 @@ func (app *App) Shutdown() {
 	wg.Wait()
 }
 
-// checkForUpdates checks 为 available updates.
-func (app *App) checkForUpdates(ctx context.Context) {
-	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	info, err := update.Check(checkCtx, version.Version, update.Default)
-	if err != nil || !info.Available() {
-		return
-	}
-	app.events.Publish(pubsub.UpdatedEvent, UpdateAvailableMsg{
-		CurrentVersion: info.Current,
-		LatestVersion:  info.Latest,
-		IsDevelopment:  info.IsDevelopment(),
-	})
-}
