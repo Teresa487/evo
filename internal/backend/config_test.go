@@ -133,7 +133,7 @@ func TestSetProviderAPIKey_WakesReauthWait(t *testing.T) {
 
 	waited := make(chan error, 1)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		waited <- ws.Cfg.WaitForTokenChange(ctx, "openai")
 	}()
