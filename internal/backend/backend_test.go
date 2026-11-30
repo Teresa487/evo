@@ -658,17 +658,26 @@ func TestCreateWorkspace_RejectsBadClientID(t *testing.T) {
 // drainBackend tears backend down 在 end 的 测试 通过 deleting
 // every remaining 工作区. Necessary 所以 测试 process doesn't
 // leak goroutines 或 DB handles 从 embedded [app.App] instances.
+//
+// 每个客户端都要先 release 再逐个 detach stream：AttachClient 会把
+// streams 置为 1，只要还有 stream，releaseHold 就只标记 released 而不
+// teardown，数据库连接会一直开着，Windows 上 TempDir 清理删不掉 evo.db。
 func drainBackend(t *testing.T, b *Backend) {
 	t.Helper()
 	for _, ws := range b.workspaces.Seq2() {
 		ws.clientsMu.Lock()
 		ids := make([]string, 0, len(ws.clients))
-		for id := range ws.clients {
+		streams := make(map[string]int, len(ws.clients))
+		for id, cs := range ws.clients {
 			ids = append(ids, id)
+			streams[id] = cs.streams
 		}
 		ws.clientsMu.Unlock()
 		for _, cid := range ids {
 			_ = b.releaseHold(ws.ID, cid)
+			for range streams[cid] {
+				b.DetachClient(ws.ID, cid)
+			}
 		}
 	}
 }
