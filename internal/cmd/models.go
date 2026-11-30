@@ -1,4 +1,7 @@
 // models.go —— `evo models` 子命令：列出可用 provider 与模型。
+//
+// 与 /model 一致，只列出用户已配置或已登录的 provider；没配置也没登录的
+// 内置登录型 provider 不出现。
 
 package cmd
 
@@ -86,6 +89,10 @@ evo models gpt5`,
 		for _, kp := range cfg.KnownProviders() {
 			providerID := string(kp.ID)
 			if _, exists := entries[providerID]; exists {
+				continue
+			}
+			// 与 /model 保持一致：没配置也没登录过的内置登录型 provider 不列出。
+			if config.IsSignInProvider(providerID) && !config.DisplayedProvider(cfg.Config(), providerID) {
 				continue
 			}
 			entry := &providerEntry{

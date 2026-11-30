@@ -1,4 +1,7 @@
 // models.go —— 模型选择弹窗。前端对后端：UpdatePreferredModel / recent_models 配置。
+//
+// 列表只展示用户已配置或已登录的 provider：配置里手写的按配置渲染，内置登录型
+// 的只在已登录时出现，没配置也没登录的不列出。
 
 package dialog
 
@@ -165,6 +168,12 @@ func NewModels(com *common.Common, isOnboarding bool) (*Models, error) {
 		}
 		slog.Warn("Listing the previously known providers", "error", err)
 	}
+	// 内置登录型 provider 只在用户已配置或已登录时才列出，避免把用户没用过的
+	// 内置目录（Hyper 的 Prism 系列等）混进 /model。
+	cfg := m.com.Config()
+	m.providers = slices.DeleteFunc(m.providers, func(p catwalk.Provider) bool {
+		return !config.DisplayedProvider(cfg, string(p.ID))
+	})
 
 	if err := m.setProviderItems(); err != nil {
 		return nil, fmt.Errorf("failed to set provider items: %w", err)
